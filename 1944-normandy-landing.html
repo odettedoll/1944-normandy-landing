@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>If You Wake Up as a D-Day Soldier</title>
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=Noto+Sans+KR:wght@300;400;700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+<style>
+:root {
+  --olive: #3d4a2a;
+  --sand: #c2a878;
+  --blood: #8b2500;
+  --steel: #4a5568;
+  --fog: #b8bec6;
+  --dark: #1a1a1a;
+  --parchment: #f0e6d3;
+  --sea-dark: #1a3a4a;
+  --explosion: #ff6b35;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'Noto Sans KR', sans-serif;
+  background: var(--dark);
+  color: #e0d8cc;
+  overflow: hidden;
+  height: 100vh; width: 100vw;
+}
+
+#intro-screen {
+  position: fixed; inset: 0;
+  background: var(--dark);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  z-index: 1000;
+  transition: opacity 1s ease;
+}
+#intro-screen.fade-out { opacity: 0; pointer-events: none; }
+.intro-date {
+  font-family: 'Special Elite', cursive;
+  font-size: clamp(14px, 3vw, 20px);
+  color: var(--fog); letter-spacing: 6px;
+  text-transform: uppercase; margin-bottom: 12px;
+  opacity: 0; animation: fadeUp 1s ease 0.5s forwards;
+}
+.intro-title {
+  font-family: 'Special Elite', cursive;
+  font-size: clamp(28px, 7vw, 64px);
+  color: var(--parchment); text-align: center;
+  line-height: 1.2; margin-bottom: 8px;
+  opacity: 0; animation: fadeUp 1s ease 1s forwards;
+  text-shadow: 0 0 40px rgba(0,0,0,0.8);
+}
+.intro-subtitle {
+  font-size: clamp(14px, 3vw, 22px);
+  color: var(--sand); font-weight: 300;
+  margin-bottom: 40px;
+  opacity: 0; animation: fadeUp 1s ease 1.5s forwards;
+}
+.intro-btn {
+  font-family: 'Special Elite', cursive;
+  font-size: clamp(16px, 3vw, 22px);
+  padding: 16px 48px; background: transparent;
+  border: 2px solid var(--sand); color: var(--sand);
+  cursor: pointer; letter-spacing: 3px;
+  opacity: 0; animation: fadeUp 1s ease 2.2s forwards;
+  transition: all 0.3s; position: relative; overflow: hidden;
+}
+.intro-btn:hover { background: var(--sand); color: var(--dark); }
+.intro-warning {
+  position: absolute; bottom: 30px;
+  font-size: 11px; color: #666;
+  text-align: center; padding: 0 20px; line-height: 1.8;
+  opacity: 0; animation: fadeUp 1s ease 2.5s forwards;
+}
+
+.sound-toggle {
+  position: fixed; top: 16px; right: 16px; z-index: 1100;
+  width: 36px; height: 36px;
+  background: rgba(0,0,0,0.5);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; font-size: 16px; color: var(--fog);
+  transition: all 0.3s; backdrop-filter: blur(8px);
+}
+.sound-toggle:hover { border-color: var(--sand); color: var(--sand); }
+.sound-toggle.muted { opacity: 0.4; }
+
+#app { display: none; height: 100vh; width: 100vw; position: relative; overflow: hidden; }
+#app.active { display: block; }
+#fx-canvas { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+
+#scene-video {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; z-index: 0;
+  opacity: 0; transition: opacity 1.2s ease;
+}
+#scene-video.visible { opacity: 1; }
+#video-overlay {
+  position: absolute; inset: 0; z-index: 0;
+  background: rgba(0,0,0,0.35);
+  pointer-events: none;
+}
+
+.content-layer {
+  position: relative; z-index: 10; height: 100vh;
+  display: flex; flex-direction: column; justify-content: flex-end;
+  padding: 20px; padding-bottom: 30px;
+}
+
+.time-bar { position: absolute; top: 0; left: 0; right: 0; height: 4px; background: rgba(255,255,255,0.1); z-index: 100; }
+.time-progress { height: 100%; background: linear-gradient(90deg, var(--olive), var(--sand)); transition: width 0.8s ease; }
+
+.status-bar {
+  position: absolute; top: 16px; left: 20px; right: 60px;
+  display: flex; justify-content: space-between; align-items: center;
+  z-index: 100; font-family: 'Special Elite', cursive;
+}
+.time-display { font-size: clamp(12px, 2.5vw, 16px); color: var(--fog); letter-spacing: 2px; }
+.stats { display: flex; gap: 16px; }
+.stat { display: flex; align-items: center; gap: 6px; font-size: clamp(11px, 2vw, 14px); color: var(--fog); }
+.stat-icon { font-size: 14px; }
+.stat-bar { width: 50px; height: 4px; background: rgba(255,255,255,0.15); border-radius: 2px; overflow: hidden; }
+.stat-fill { height: 100%; border-radius: 2px; transition: width 0.5s ease; }
+.health-fill { background: #4ade80; }
+.courage-fill { background: var(--sand); }
+
+.narrator-box {
+  background: linear-gradient(180deg, transparent, rgba(0,0,0,0.85) 30%, rgba(0,0,0,0.95));
+  padding: 30px 20px 20px; margin: 0 -20px -30px; padding-bottom: 30px;
+  min-height: 40vh; display: flex; flex-direction: column; justify-content: flex-end;
+}
+.scene-label {
+  font-family: 'Special Elite', cursive;
+  font-size: clamp(11px, 2.2vw, 14px); color: var(--sand);
+  letter-spacing: 4px; text-transform: uppercase; margin-bottom: 8px;
+}
+.narrator-text {
+  font-size: clamp(21px, 4.5vw, 28px); line-height: 1.8;
+  font-weight: 300; color: #e8e0d4; margin-bottom: 20px; min-height: 80px;
+}
+.narrator-text .highlight { color: var(--sand); font-weight: 700; }
+.narrator-text .danger { color: var(--explosion); font-weight: 700; }
+
+.choices { display: flex; flex-direction: column; gap: 10px; opacity: 0; transform: translateY(20px); transition: all 0.6s ease; }
+.choices.visible { opacity: 1; transform: translateY(0); }
+.choice-btn {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 18px; background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;
+  color: #e0d8cc; font-family: 'Noto Sans KR', sans-serif;
+  font-size: clamp(17px, 3.8vw, 22px); font-weight: 400;
+  cursor: pointer; transition: all 0.3s; text-align: left;
+  backdrop-filter: blur(8px);
+}
+.choice-btn:hover { background: rgba(255,255,255,0.12); border-color: var(--sand); transform: translateX(6px); }
+.choice-btn:active { transform: scale(0.97); }
+.choice-key {
+  flex-shrink: 0; width: 28px; height: 28px;
+  border: 1px solid rgba(255,255,255,0.25); border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: 'Special Elite', cursive; font-size: 13px; color: var(--sand);
+}
+
+.continue-btn {
+  display: none; align-items: center; justify-content: center; gap: 8px;
+  padding: 14px 24px; background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.15); border-radius: 8px;
+  color: var(--fog); font-family: 'Noto Sans KR', sans-serif;
+  font-size: clamp(17px, 3.8vw, 21px); cursor: pointer;
+  transition: all 0.3s; animation: pulse 2s ease infinite;
+}
+.continue-btn.visible { display: flex; }
+.continue-btn:hover { background: rgba(255,255,255,0.12); border-color: var(--sand); }
+
+.fact-box {
+  background: rgba(61, 74, 42, 0.3); border-left: 3px solid var(--olive);
+  padding: 12px 16px; margin-top: 12px; border-radius: 0 6px 6px 0;
+  font-size: clamp(15px, 3vw, 19px); color: #a0a89a; line-height: 1.7;
+}
+.fact-box strong { color: var(--sand); font-family: 'Special Elite', cursive; font-size: 13px; letter-spacing: 2px; }
+
+.result-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.92);
+  z-index: 2000; display: none; flex-direction: column;
+  align-items: center; justify-content: center; padding: 30px; text-align: center;
+}
+.result-overlay.active { display: flex; }
+.result-time { font-family: 'Special Elite', cursive; font-size: clamp(12px, 2.5vw, 16px); color: var(--fog); letter-spacing: 3px; margin-bottom: 10px; }
+.result-title { font-family: 'Special Elite', cursive; font-size: clamp(28px, 6vw, 48px); color: var(--parchment); margin-bottom: 16px; }
+.result-text { font-size: clamp(14px, 3vw, 18px); line-height: 1.8; font-weight: 300; color: #bbb; max-width: 720px; margin-bottom: 30px; word-break: keep-all; }
+.result-stat { font-family: 'Special Elite', cursive; font-size: clamp(32px, 7vw, 56px); color: var(--sand); margin-bottom: 8px; }
+.result-stat-label { font-size: 13px; color: #888; margin-bottom: 30px; }
+.restart-btn {
+  font-family: 'Special Elite', cursive; font-size: 16px;
+  padding: 14px 40px; background: transparent;
+  border: 1px solid var(--sand); color: var(--sand);
+  cursor: pointer; letter-spacing: 2px; transition: all 0.3s;
+}
+.restart-btn:hover { background: var(--sand); color: var(--dark); }
+
+.shake { animation: shake 0.5s ease; }
+.grain {
+  position: fixed; inset: -50%; width: 200%; height: 200%;
+  z-index: 999; pointer-events: none; opacity: 0.04;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain 8s steps(10) infinite;
+}
+.vignette {
+  position: fixed; inset: 0; z-index: 998; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.6) 100%);
+}
+.cursor {
+  display: inline-block; width: 2px; height: 1em;
+  background: var(--sand); margin-left: 2px;
+  animation: blink 1s step-end infinite; vertical-align: text-bottom;
+}
+
+@keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes pulse { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
+@keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 40%{transform:translateX(8px)} 60%{transform:translateX(-4px)} 80%{transform:translateX(4px)} }
+@keyframes grain { 0%,100%{transform:translate(0,0)} 10%{transform:translate(-2%,-2%)} 30%{transform:translate(1%,-1%)} 50%{transform:translate(-1%,2%)} 70%{transform:translate(3%,1%)} 90%{transform:translate(2%,-3%)} }
+@keyframes blink { 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+
+<div class="grain"></div>
+<div class="vignette"></div>
+<div class="sound-toggle" id="soundToggle" onclick="toggleSound()">🔊</div>
+
+<div id="intro-screen">
+  <div class="intro-date">1944. 6. 6.</div>
+  <div class="intro-title">IF YOU WAKE UP<br>AS A D-DAY SOLDIER</div>
+  <div class="intro-subtitle">노르망디 해변에 도착한 어느 병사의 하루</div>
+  <button class="intro-btn" onclick="startGame()">눈을 뜨다 ▸</button>
+  <div class="intro-warning">⚠ 이 콘텐츠는 역사 교육 목적으로 제작되었습니다. 실제 전쟁의 참혹함을 간접 체험하며 평화의 소중함을 느껴보세요.<br>🔊 사운드를 켜면 더 몰입감 있는 체험이 가능합니다. (M키로 음소거)</div>
+</div>
+
+<div id="app">
+  <video id="scene-video" autoplay muted loop playsinline></video>
+  <div id="video-overlay"></div>
+  <canvas id="fx-canvas"></canvas>
+  <div class="time-bar"><div class="time-progress" id="timeProgress"></div></div>
+  <div class="status-bar">
+    <div class="time-display" id="timeDisplay">04:00</div>
+    <div class="stats">
+      <div class="stat"><span class="stat-icon">♥</span><div class="stat-bar"><div class="stat-fill health-fill" id="healthBar" style="width:100%"></div></div></div>
+      <div class="stat"><span class="stat-icon">★</span><div class="stat-bar"><div class="stat-fill courage-fill" id="courageBar" style="width:60%"></div></div></div>
+    </div>
+  </div>
+  <div class="content-layer">
+    <div class="narrator-box">
+      <div class="scene-label" id="sceneLabel"></div>
+      <div class="narrator-text" id="narratorText"></div>
+      <div id="factBox"></div>
+      <div class="choices" id="choices"></div>
+      <button class="continue-btn" id="continueBtn" onclick="continueStory()">다음으로 ▸</button>
+    </div>
+  </div>
+</div>
+
+<div class="result-overlay" id="resultOverlay">
+  <div class="result-time" id="resultTime"></div>
+  <div class="result-title" id="resultTitle"></div>
+  <div class="result-text" id="resultText"></div>
+  <div class="result-stat" id="resultStat"></div>
+  <div class="result-stat-label" id="resultStatLabel"></div>
+  <button class="restart-btn" onclick="restart()">다시 체험하기</button>
+</div>
+
+<script>
+// ═══ AUDIO ENGINE — Normandy Soundscape (setInterval, no Tone.Loop) ═══
+let audioStarted=false,soundMuted=false,currentSoundscape=null;
+let _intervals=[],_timeouts=[];
+
+let masterVol,masterComp,masterReverb;
+let windNoise,windFilter,windAutoFilter;
+let oceanNoise,oceanFilter,oceanLFO;
+let engineRumble,engineFilter;
+let rainNoise,rainFilter;
+let hullCreakSynth,metalImpactSynth;
+let rifleNoise,rifleFilter;
+let mg42Noise,mg42Filter;
+let distantGunNoise;
+let expBoom,expBoomFilter,expCrackSynth,expRumbleSynth;
+let shellWhistleSynth;
+let heartbeatSynth,breathSynth,earRingSynth;
+let victoryReverb,victoryPad,victoryWind;
+
+async function initAudio(){
+  await Tone.start();
+  masterComp   = new Tone.Compressor({threshold:-18,ratio:4,attack:0.003,release:0.25}).toDestination();
+  masterVol    = new Tone.Volume(-4).connect(masterComp);
+  masterReverb = new Tone.Reverb({decay:2.5,wet:0.18}).connect(masterVol);
+  windAutoFilter = new Tone.AutoFilter({frequency:0.07,baseFrequency:80,octaves:4,wet:1}).connect(masterVol).start();
+  windFilter   = new Tone.Filter({frequency:600,type:'lowpass',rolloff:-24}).connect(windAutoFilter);
+  windNoise    = new Tone.Noise({type:'pink',volume:-38}).connect(windFilter);
+  oceanFilter  = new Tone.Filter({frequency:280,type:'lowpass',rolloff:-24}).connect(masterVol);
+  oceanLFO     = new Tone.LFO({frequency:0.05,min:-8,max:2}).connect(oceanFilter.frequency).start();
+  oceanNoise   = new Tone.Noise({type:'brown',volume:-22}).connect(oceanFilter);
+  rainFilter   = new Tone.Filter({frequency:4000,type:'bandpass',Q:0.5}).connect(masterVol);
+  rainNoise    = new Tone.Noise({type:'white',volume:-40}).connect(rainFilter);
+  engineFilter = new Tone.Filter({frequency:90,type:'lowpass'}).connect(masterVol);
+  engineRumble = new Tone.Noise({type:'brown',volume:-28}).connect(engineFilter);
+  hullCreakSynth = new Tone.MetalSynth({volume:-26,frequency:55,envelope:{attack:0.02,decay:2.2,release:1.0},harmonicity:3.1,modulationIndex:12,resonance:1800,octaves:0.6}).connect(masterReverb);
+  metalImpactSynth = new Tone.MetalSynth({volume:-18,frequency:200,envelope:{attack:0.001,decay:0.6,release:0.3},harmonicity:5.1,modulationIndex:32,resonance:4000,octaves:1.5}).connect(masterReverb);
+  rifleFilter  = new Tone.Filter({frequency:3200,type:'bandpass',Q:1.2}).connect(masterReverb);
+  rifleNoise   = new Tone.NoiseSynth({volume:-10,noise:{type:'white'},envelope:{attack:0.001,decay:0.055,sustain:0,release:0.04}}).connect(rifleFilter);
+  mg42Filter   = new Tone.Filter({frequency:2800,type:'bandpass',Q:1.5}).connect(masterReverb);
+  mg42Noise    = new Tone.NoiseSynth({volume:-8,noise:{type:'white'},envelope:{attack:0.0005,decay:0.035,sustain:0,release:0.025}}).connect(mg42Filter);
+  distantGunNoise = new Tone.NoiseSynth({volume:-22,noise:{type:'pink'},envelope:{attack:0.002,decay:0.12,sustain:0,release:0.08}}).connect(masterVol);
+  expBoomFilter = new Tone.Filter({frequency:180,type:'lowpass',rolloff:-48}).connect(masterVol);
+  expBoom       = new Tone.NoiseSynth({volume:-6,noise:{type:'brown'},envelope:{attack:0.003,decay:1.4,sustain:0,release:2.0}}).connect(expBoomFilter);
+  expCrackSynth = new Tone.NoiseSynth({volume:-14,noise:{type:'white'},envelope:{attack:0.001,decay:0.08,sustain:0,release:0.1}}).connect(masterReverb);
+  expRumbleSynth= new Tone.Synth({volume:-32,oscillator:{type:'sawtooth'},envelope:{attack:0.8,decay:1.5,sustain:0.3,release:2.0}}).connect(new Tone.Filter({frequency:120,type:'lowpass'}).connect(masterVol));
+  shellWhistleSynth = new Tone.Synth({volume:-30,oscillator:{type:'sine'},envelope:{attack:0.5,decay:0.8,sustain:0.1,release:0.3},portamento:0.4}).connect(new Tone.Filter({frequency:2000,type:'bandpass',Q:3}).connect(masterReverb));
+  heartbeatSynth = new Tone.MembraneSynth({volume:-28,pitchDecay:0.04,octaves:4,envelope:{attack:0.005,decay:0.25,sustain:0,release:0.3}}).connect(masterVol);
+  breathSynth    = new Tone.NoiseSynth({volume:-34,noise:{type:'pink'},envelope:{attack:0.08,decay:0.3,sustain:0.05,release:0.3}}).connect(new Tone.Filter({frequency:900,type:'bandpass',Q:2}).connect(masterVol));
+  earRingSynth   = new Tone.Synth({volume:-30,oscillator:{type:'sine'},envelope:{attack:0.01,decay:3.0,sustain:0,release:1.0}}).connect(masterVol);
+  victoryReverb  = new Tone.Reverb({decay:12,wet:0.75}).connect(masterVol);
+  victoryPad     = new Tone.PolySynth(Tone.Synth,{maxPolyphony:6,volume:-24,oscillator:{type:'sine'},envelope:{attack:6,decay:4,sustain:0.5,release:10}}).connect(victoryReverb);
+  victoryWind    = new Tone.Noise({type:'pink',volume:-36}).connect(new Tone.Filter({frequency:400,type:'lowpass'}).connect(masterVol));
+  audioStarted=true;
+}
+
+function _loop(fn,intervalMs,delayMs=0){
+  const t=setTimeout(()=>{fn();const id=setInterval(fn,intervalMs);_intervals.push(id);},delayMs);
+  _timeouts.push(t);
+}
+function stopAllSounds(){
+  _intervals.forEach(id=>clearInterval(id));_intervals=[];
+  _timeouts.forEach(id=>clearTimeout(id));_timeouts=[];
+  try{windNoise.stop();}catch(e){}try{oceanNoise.stop();}catch(e){}
+  try{rainNoise.stop();}catch(e){}try{engineRumble.stop();}catch(e){}
+  try{victoryWind.stop();}catch(e){}try{victoryPad.releaseAll();}catch(e){}
+}
+function playSoundscape(type){
+  if(!audioStarted||soundMuted)return;
+  if(currentSoundscape===type)return;
+  stopAllSounds();currentSoundscape=type;
+  if(type==='ship'){
+    engineRumble.volume.value=-24;engineRumble.start();
+    oceanNoise.volume.value=-28;oceanNoise.start();
+    rainNoise.volume.value=-38;rainNoise.start();
+    windNoise.volume.value=-40;windNoise.start();
+    heartbeatSynth.volume.value=-29;
+    _loop(()=>{const n=Tone.now();heartbeatSynth.triggerAttackRelease('C1',0.12,n);heartbeatSynth.triggerAttackRelease('C1',0.10,n+0.18);},1090,1000);
+    _loop(()=>{if(Math.random()<0.55)hullCreakSynth.triggerAttackRelease(0.5,Tone.now());},1800);
+    _loop(()=>{if(Math.random()<0.15)metalImpactSynth.triggerAttackRelease(0.1,Tone.now());},4000,2000);
+  }
+  else if(type==='sea'){
+    oceanNoise.volume.value=-16;oceanNoise.start();windNoise.volume.value=-22;windNoise.start();
+    rainNoise.volume.value=-30;rainNoise.start();engineRumble.volume.value=-20;engineRumble.start();
+    heartbeatSynth.volume.value=-25;
+    _loop(()=>{const n=Tone.now();heartbeatSynth.triggerAttackRelease('C1',0.10,n);heartbeatSynth.triggerAttackRelease('C1',0.09,n+0.14);},750,500);
+    _loop(()=>{if(Math.random()<0.6)breathSynth.triggerAttackRelease(0.4,Tone.now());},1200,800);
+    _loop(()=>{if(Math.random()<0.4)metalImpactSynth.triggerAttackRelease(0.08,Tone.now());},1500,300);
+    _loop(()=>{if(Math.random()<0.3)distantGunNoise.triggerAttackRelease(0.15,Tone.now());},2500,3000);
+  }
+  else if(type==='battle'){
+    windNoise.volume.value=-34;windNoise.start();oceanNoise.volume.value=-30;oceanNoise.start();
+    _loop(()=>{if(Math.random()<0.7){const n=Tone.now();const b=4+Math.floor(Math.random()*14);for(let i=0;i<b;i++)mg42Noise.triggerAttackRelease(0.03,n+i*0.052);}},1200);
+    _loop(()=>{if(Math.random()<0.5){const n=Tone.now();const s=1+Math.floor(Math.random()*3);for(let i=0;i<s;i++)rifleNoise.triggerAttackRelease(0.04,n+i*0.19);}},900,200);
+    _loop(()=>{if(Math.random()<0.35){const n=Tone.now();expCrackSynth.triggerAttackRelease(0.05,n);expBoom.triggerAttackRelease(0.25,n+0.02);if(Math.random()<0.4)earRingSynth.triggerAttackRelease("C5",1.33,n+0.05);}},2200,500);
+    _loop(()=>{if(Math.random()<0.2){const n=Tone.now();shellWhistleSynth.triggerAttackRelease("A4",4.0,n);expBoom.triggerAttackRelease(0.25,n+0.9);expCrackSynth.triggerAttackRelease(0.05,n+0.91);}},4000,1500);
+    _loop(()=>{if(Math.random()<0.45)expRumbleSynth.triggerAttackRelease("C1",2.0,Tone.now());},3000,800);
+    heartbeatSynth.volume.value=-18;
+    _loop(()=>{const n=Tone.now();heartbeatSynth.triggerAttackRelease('C1',0.07,n);heartbeatSynth.triggerAttackRelease('C1',0.06,n+0.11);},545);
+    _loop(()=>{if(Math.random()<0.8)breathSynth.triggerAttackRelease(0.25,Tone.now());},700,300);
+  }
+  else if(type==='wall'){
+    windNoise.volume.value=-30;windNoise.start();oceanNoise.volume.value=-34;oceanNoise.start();
+    _loop(()=>{if(Math.random()<0.45){const n=Tone.now();const c=3+Math.floor(Math.random()*8);for(let i=0;i<c;i++)distantGunNoise.triggerAttackRelease(0.06,n+i*0.055);}},1800);
+    _loop(()=>{if(Math.random()<0.3)metalImpactSynth.triggerAttackRelease(0.03,Tone.now());},800,500);
+    _loop(()=>{if(Math.random()<0.3)expRumbleSynth.triggerAttackRelease("C1",2.0,Tone.now());},4000,1000);
+    heartbeatSynth.volume.value=-22;
+    _loop(()=>{const n=Tone.now();heartbeatSynth.triggerAttackRelease('C1',0.09,n);heartbeatSynth.triggerAttackRelease('C1',0.08,n+0.13);},667);
+    _loop(()=>{if(Math.random()<0.5)breathSynth.triggerAttackRelease(0.35,Tone.now());},1000,600);
+  }
+  else if(type==='cliff'){
+    windNoise.volume.value=-18;windNoise.start();oceanNoise.volume.value=-36;oceanNoise.start();
+    _loop(()=>{if(Math.random()<0.4)hullCreakSynth.triggerAttackRelease(0.2,Tone.now());},1300,500);
+    _loop(()=>{if(Math.random()<0.5)distantGunNoise.triggerAttackRelease(0.1,Tone.now());},1800,500);
+    _loop(()=>{if(Math.random()<0.4)expRumbleSynth.triggerAttackRelease("C1",2.0,Tone.now());},3500,1000);
+    heartbeatSynth.volume.value=-16;
+    _loop(()=>{const n=Tone.now();heartbeatSynth.triggerAttackRelease('C1',0.06,n);heartbeatSynth.triggerAttackRelease('C1',0.055,n+0.10);},480);
+    _loop(()=>{breathSynth.triggerAttackRelease(0.3,Tone.now());},600,200);
+  }
+  else if(type==='victory'){
+    victoryWind.start();oceanNoise.volume.value=-38;oceanNoise.start();
+    heartbeatSynth.volume.value=-30;
+    _loop(()=>{const n=Tone.now();heartbeatSynth.triggerAttackRelease('C1',0.14,n);heartbeatSynth.triggerAttackRelease('C1',0.12,n+0.20);},920,2000);
+    _loop(()=>{if(Math.random()<0.15)distantGunNoise.triggerAttackRelease(0.08,Tone.now());},3000,4000);
+    setTimeout(()=>{if(!soundMuted)victoryPad.triggerAttack(['D2','A2','D3','F3']);},3000);
+  }
+}
+function playExplosion(){
+  if(!audioStarted||soundMuted)return;
+  const n=Tone.now();
+  expCrackSynth.triggerAttackRelease(0.05,n);
+  expBoom.triggerAttackRelease(0.25,n+0.015);
+  earRingSynth.triggerAttackRelease("C5",1.33,n+0.06);
+}
+function playGunBurst(c){
+  if(!audioStarted||soundMuted)return;
+  const n=Tone.now();const count=c||8;
+  for(let i=0;i<count;i++)mg42Noise.triggerAttackRelease(0.032,n+i*0.052);
+  rifleNoise.triggerAttackRelease(0.045,n);
+}
+function toggleSound(){
+  soundMuted=!soundMuted;
+  const b=document.getElementById('soundToggle');
+  if(soundMuted){b.textContent='🔇';b.classList.add('muted');Tone.Destination.mute=true;}
+  else{b.textContent='🔊';b.classList.remove('muted');Tone.Destination.mute=false;}
+}
+
+// ═══ GAME STATE ═══
+let state={scene:0,health:100,courage:60,choices:[],alive:true};
+const canvas=document.getElementById('fx-canvas'),ctx=canvas.getContext('2d');
+let particles=[],animFrame;
+function resizeCanvas(){canvas.width=window.innerWidth;canvas.height=window.innerHeight;}
+window.addEventListener('resize',resizeCanvas);resizeCanvas();
+
+const scenes = [
+  {
+    time: "04:00", progress: 5, label: "상륙함 내부", bgType: 'ship', soundscape: 'ship',
+    video: 'videos/scene00_ship_interior.mp4',
+    text: `눈을 떴다. 차가운 금속 바닥이 등에 닿는다. 배가 심하게 흔들린다... 당신은 <span class="highlight">미 육군 제1보병사단 소속 이등병</span>이다.`,
+    fact: `📋 역사 기록 — 오마하 해변 상륙에는 약 34,000명의 병사가 참가했습니다.`,
+    choices: [{ text: "옆에 앉은 전우에게 말을 건다", next: 1, courage: 10 }, { text: "조용히 고향 가족 사진을 꺼내 본다", next: 1, courage: 5 }]
+  },
+  {
+    time: "04:30", progress: 15, label: "작전 브리핑", bgType: 'ship', soundscape: 'ship',
+    video: 'videos/scene01_briefing.mp4',
+    text: `소대장이 다가온다. <em>"30분 후 상륙정으로 이동한다. 해안에 도착하면 방파제까지 달려. 멈추면 죽는다."</em>`,
+    fact: `📋 역사 기록 — 병사들 대부분은 상륙 전날 밤 거의 잠을 자지 못했습니다.`,
+    choices: [{ text: "장비를 다시 한번 점검한다", next: 2, health: 5 }, { text: "전우들과 함께 마지막 식사를 한다", next: 2, courage: 10 }]
+  },
+  {
+    time: "05:30", progress: 25, label: "상륙정 탑승", bgType: 'sea', soundscape: 'sea',
+    video: 'videos/scene02_landing_craft.mp4',
+    text: `밧줄 그물을 타고 내려가 상륙정에 올라탔다. <span class="danger">3미터 높이의 파도</span>가 작은 배를 흔든다.`,
+    fact: `📋 역사 기록 — 히긴스 보트(LCVP)는 한 번에 36명의 병사를 태울 수 있었습니다.`,
+    choices: [{ text: "물을 퍼내며 주변 병사들을 진정시킨다", next: 3, courage: 15 }, { text: "기도하며 기다린다", next: 3, courage: 5 }]
+  },
+  {
+    time: "06:30", progress: 40, label: "오마하 해변 접근", bgType: 'battle', soundscape: 'battle', sfxOnEnter: 'gunburst',
+    video: 'videos/scene03_h_hour.mp4',
+    text: `갑자기 <span class="danger">따따따따—!</span> 기관총탄이 상륙정 철판을 두드린다. 앞문이 열리는 순간 지옥이 시작된다.`,
+    fact: `📋 역사 기록 — 독일군은 해안 절벽 위 벙커에서 MG 42 기관총으로 사격했습니다.`,
+    choices: [{ text: "출입문으로 뛰쳐나간다", next: 4, courage: 20, health: -20 }, { text: "배 옆으로 뛰어내린다", next: 4, courage: 10, health: -15 }]
+  },
+  {
+    time: "06:35", progress: 55, label: "해변 돌격", bgType: 'battle', soundscape: 'battle', sfxOnEnter: 'explosion',
+    video: 'videos/scene04_beach_charge.mp4',
+    text: `출입문을 뛰어나왔다. 무릎까지 차는 바닷물을 헤치며 달린다. 사방에서 총탄이 물기둥을 만든다.`,
+    fact: `📋 역사 기록 — 오마하 해변의 첫 30분간 사상률은 약 50%에 달했습니다.`,
+    choices: [{ text: "방파제를 향해 계속 달린다", next: 5, health: -10, courage: 15 }]
+  },
+  {
+    time: "07:00", progress: 65, label: "피의 오마하", bgType: 'battle', soundscape: 'battle',
+    video: 'videos/scene06_bloody_omaha.mp4',
+    text: `해변은 아비규환이다. 연기가 자욱하여 앞이 보이지 않는다. 쓰러진 전우들의 신음소리가 파도소리에 묻힌다.`,
+    fact: `📋 역사 기록 — 오마하 해변은 가장 격렬한 저항이 있었던 곳으로 '피의 오마하'라 불립니다.`,
+    choices: [{ text: "연기를 뚫고 전진한다", next: 6, courage: 15, health: -5 }, { text: "낮게 엎드려 기어간다", next: 6, health: 5 }]
+  },
+  {
+    time: "08:30", progress: 75, label: "방파제 아래", bgType: 'battle', soundscape: 'wall',
+    video: 'videos/scene07_seawall.mp4',
+    text: `겨우 방파제 뒤에 몸을 숨겼다. 살아남은 병사들이 거친 숨을 몰아쉬며 다음 명령을 기다리고 있다.`,
+    fact: `📋 역사 기록 — 방파제는 해변에서 유일하게 직사화기를 피할 수 있는 엄폐물이었습니다.`,
+    choices: [{ text: "절벽 위 벙커를 향해 사격한다", next: 7, courage: 10 }, { text: "부상당한 전우를 응급처치한다", next: 7, health: 10 }]
+  },
+  {
+    time: "10:30", progress: 85, label: "절벽 등반", bgType: 'battle', soundscape: 'cliff',
+    video: 'videos/scene08_cliff_climb.mp4',
+    text: `이제 최후의 돌격이다. 로프를 던져 깎아지른 듯한 절벽을 기어오른다. 위에서 수류탄이 떨어진다.`,
+    fact: `📋 역사 기록 — 미 레인저 부대는 포앵트 뒤 오크의 거대한 절벽을 로프만으로 기어올랐습니다.`,
+    choices: [{ text: "끝까지 로프를 놓지 않고 오른다", next: 8, courage: 20, health: -10 }]
+  },
+  {
+    time: "12:00", progress: 100, label: "승리", bgType: 'victory', soundscape: 'victory',
+    video: 'videos/scene09_victory.mp4',
+    text: `절벽 끝에 손을 뻗어 마침내 정상에 섰다. 저 멀리 우리가 지나온 해변이 보인다. 당신은 살아남아 역사가 되었다.`,
+    fact: `📋 역사 기록 — 6월 6일 저녁, 연합군은 노르망디에 교두보를 확보하는 데 성공했습니다.`,
+    choices: null,
+    ending: true
+  }
+];
+// ═══ PARTICLES ═══
+function createParticle(type){
+  const p={x:Math.random()*canvas.width,y:0,type};
+  if(type==='rain'){p.speed=8+Math.random()*6;p.length=10+Math.random()*15;p.opacity=0.2+Math.random()*0.3;p.y=Math.random()*canvas.height;}
+  else if(type==='spray'){p.x=Math.random()*canvas.width;p.y=canvas.height*0.7+Math.random()*canvas.height*0.3;p.vx=(Math.random()-0.5)*2;p.vy=-1-Math.random()*3;p.life=60+Math.random()*60;p.maxLife=p.life;p.size=1+Math.random()*2;}
+  else if(type==='smoke'){p.x=Math.random()*canvas.width;p.y=canvas.height*0.3+Math.random()*canvas.height*0.4;p.size=20+Math.random()*40;p.opacity=0.05+Math.random()*0.08;p.vx=(Math.random()-0.5)*0.5;p.vy=-0.2-Math.random()*0.3;p.life=200+Math.random()*200;p.maxLife=p.life;}
+  else if(type==='ember'){p.x=Math.random()*canvas.width;p.y=canvas.height;p.vx=(Math.random()-0.5)*1;p.vy=-1-Math.random()*2;p.life=100+Math.random()*100;p.maxLife=p.life;p.size=1+Math.random()*2;}
+  return p;
+}
+function updateParticles(){
+  particles=particles.filter(p=>{
+    if(p.type==='rain'){p.y+=p.speed;if(p.y>canvas.height)p.y=-p.length;return true;}
+    if(p.type==='spray'||p.type==='ember'){p.x+=p.vx;p.y+=p.vy;p.vy+=0.02;p.life--;return p.life>0;}
+    if(p.type==='smoke'){p.x+=p.vx;p.y+=p.vy;p.size+=0.1;p.life--;return p.life>0;}
+    return false;
+  });
+}
+function drawParticles(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const scene=scenes[state.scene];
+  const hasVideo = scene && scene.video && sceneVideo.classList.contains('visible');
+  if(scene && !hasVideo){
+    const grad=ctx.createLinearGradient(0,0,0,canvas.height);
+    if(scene.bgType==='sea'||scene.bgType==='ship'){
+      grad.addColorStop(0,'#0a0f1a');grad.addColorStop(0.5,'#0d1a2a');grad.addColorStop(1,'#1a2a3a');
+      ctx.fillStyle=grad;ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.strokeStyle='rgba(100,140,180,0.08)';ctx.lineWidth=1;const t=Date.now()*0.001;
+      for(let w=0;w<5;w++){ctx.beginPath();for(let x=0;x<canvas.width;x+=4){const y=canvas.height*(0.55+w*0.08)+Math.sin(x*0.01+t+w)*15+Math.sin(x*0.02+t*1.3+w)*8;x===0?ctx.moveTo(x,y):ctx.lineTo(x,y);}ctx.stroke();}
+    }else if(scene.bgType==='battle'){
+      grad.addColorStop(0,'#1a0a0a');grad.addColorStop(0.4,'#2a1510');grad.addColorStop(1,'#1a1208');
+      ctx.fillStyle=grad;ctx.fillRect(0,0,canvas.width,canvas.height);
+      if(Math.random()<0.005){ctx.fillStyle='rgba(255,180,100,0.08)';ctx.fillRect(0,0,canvas.width,canvas.height);}
+    }else if(scene.bgType==='wall'||scene.bgType==='cliff'){
+      grad.addColorStop(0,'#1a1a10');grad.addColorStop(1,'#0a0a08');ctx.fillStyle=grad;ctx.fillRect(0,0,canvas.width,canvas.height);
+    }else if(scene.bgType==='victory'){
+      grad.addColorStop(0,'#2a2820');grad.addColorStop(0.6,'#1a1a15');grad.addColorStop(1,'#0f0f0a');ctx.fillStyle=grad;ctx.fillRect(0,0,canvas.width,canvas.height);
+    }else{ctx.fillStyle='#0a0a0a';ctx.fillRect(0,0,canvas.width,canvas.height);}
+  }
+  particles.forEach(p=>{
+    if(p.type==='rain'){ctx.strokeStyle=`rgba(150,170,200,${p.opacity})`;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x+1,p.y+p.length);ctx.stroke();}
+    else if(p.type==='spray'){ctx.fillStyle=`rgba(200,220,240,${(p.life/p.maxLife)*0.5})`;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();}
+    else if(p.type==='smoke'){ctx.fillStyle=`rgba(80,70,60,${(p.life/p.maxLife)*p.opacity})`;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();}
+    else if(p.type==='ember'){ctx.fillStyle=`rgba(255,${100+Math.random()*80},30,${(p.life/p.maxLife)*0.8})`;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();}
+  });
+}
+function animate(){updateParticles();drawParticles();animFrame=requestAnimationFrame(animate);}
+function setParticleMode(type){
+  particles=[];
+  if(type==='ship'||type==='sea'){for(let i=0;i<80;i++)particles.push(createParticle('rain'));for(let i=0;i<20;i++)particles.push(createParticle('spray'));}
+  else if(type==='battle'){for(let i=0;i<30;i++)particles.push(createParticle('smoke'));for(let i=0;i<15;i++)particles.push(createParticle('ember'));for(let i=0;i<40;i++)particles.push(createParticle('rain'));}
+  else if(type==='wall'||type==='cliff'){for(let i=0;i<20;i++)particles.push(createParticle('smoke'));for(let i=0;i<8;i++)particles.push(createParticle('ember'));}
+  else if(type==='victory'){for(let i=0;i<10;i++)particles.push(createParticle('smoke'));}
+}
+
+// ═══ TYPEWRITER ═══
+let typewriterTimer=null,typewriterDone=false,fullText='';
+function typewrite(el,html,cb){
+  clearTimeout(typewriterTimer);typewriterDone=false;fullText=html;
+  const tokens=html.match(/<[^>]+>|[^<]/g)||[];let displayed='',i=0;
+  el.addEventListener('click',skipTypewriter,{once:true});
+  function tick(){
+    if(i>=tokens.length){el.innerHTML=html;typewriterDone=true;if(cb)cb();return;}
+    const token=tokens[i];
+    if(token.startsWith('<')){displayed+=token;i++;tick();}
+    else{displayed+=token;el.innerHTML=displayed+'<span class="cursor"></span>';i++;typewriterTimer=setTimeout(tick,30+Math.random()*20);}
+  }tick();
+}
+function skipTypewriter(){if(!typewriterDone){clearTimeout(typewriterTimer);document.getElementById('narratorText').innerHTML=fullText;typewriterDone=true;showChoicesOrContinue();}}
+
+// ═══ VIDEO BACKGROUND ═══
+const sceneVideo = document.getElementById('scene-video');
+function loadSceneVideo(src) {
+  if (!src) {
+    sceneVideo.classList.remove('visible');
+    return;
+  }
+  sceneVideo.classList.remove('visible');
+  sceneVideo.src = src;
+  sceneVideo.load();
+  sceneVideo.play().then(() => {
+    sceneVideo.classList.add('visible');
+  }).catch(() => {
+    sceneVideo.classList.add('visible');
+  });
+}
+
+// ═══ RENDER ═══
+function renderScene(idx){
+  const scene=scenes[idx];if(!scene)return;state.scene=idx;
+  document.getElementById('timeDisplay').textContent=scene.time;
+  document.getElementById('timeProgress').style.width=scene.progress+'%';
+  document.getElementById('sceneLabel').textContent=scene.label;
+  document.getElementById('healthBar').style.width=Math.max(0,state.health)+'%';
+  document.getElementById('courageBar').style.width=Math.min(100,Math.max(0,state.courage))+'%';
+  const hb=document.getElementById('healthBar');
+  if(state.health<=30)hb.style.background='#ef4444';else if(state.health<=60)hb.style.background='#f59e0b';else hb.style.background='#4ade80';
+  const ce=document.getElementById('choices');ce.classList.remove('visible');ce.innerHTML='';
+  document.getElementById('continueBtn').classList.remove('visible');
+  document.getElementById('factBox').innerHTML='';
+  setParticleMode(scene.bgType);playSoundscape(scene.soundscape);
+  loadSceneVideo(scene.video || null);
+  if(scene.sfxOnEnter==='explosion')setTimeout(()=>playExplosion(),300);
+  else if(scene.sfxOnEnter==='gunburst')setTimeout(()=>playGunBurst(8),200);
+  if(scene.bgType==='battle'){document.getElementById('app').classList.add('shake');setTimeout(()=>document.getElementById('app').classList.remove('shake'),500);}
+  typewrite(document.getElementById('narratorText'),scene.text,()=>showChoicesOrContinue());
+}
+function showChoicesOrContinue(){
+  const scene=scenes[state.scene];
+  if(scene.fact){document.getElementById('factBox').innerHTML=`<div class="fact-box"><strong>HISTORICAL FACT</strong><br>${scene.fact.replace('📋 역사 기록 — ','')}</div>`;}
+  if(scene.ending){showEnding();return;}
+  if(scene.choices){
+    const ce=document.getElementById('choices');
+    scene.choices.forEach((c,i)=>{const b=document.createElement('button');b.className='choice-btn';b.innerHTML=`<span class="choice-key">${String.fromCharCode(65+i)}</span> ${c.text}`;b.onclick=()=>makeChoice(c);ce.appendChild(b);});
+    setTimeout(()=>ce.classList.add('visible'),200);
+  }
+}
+function makeChoice(choice){
+  state.choices.push(choice.text);
+  if(choice.health)state.health=Math.max(0,Math.min(100,state.health+choice.health));
+  if(choice.courage)state.courage=Math.max(0,Math.min(100,state.courage+choice.courage));
+  if(state.health<=0){showDeath();return;}
+  currentSoundscape=null;renderScene(choice.next);
+}
+function showEnding(){
+  stopAllSounds();currentSoundscape=null;playSoundscape('victory');
+  document.getElementById('resultOverlay').classList.add('active');
+  document.getElementById('resultTime').textContent='1944년 6월 6일 — 정오';
+  document.getElementById('resultTitle').textContent='당신은 살아남았습니다';
+  document.getElementById('resultText').innerHTML=`D-Day, 역사상 가장 큰 상륙작전에서 살아남았습니다.<br><br>하지만 이 해변에서 수천 명의 젊은이들이 목숨을 잃었습니다.<br>그들의 평균 나이는 당신과 비슷한 또래였습니다.<br><br><span style="color:var(--sand)">전쟁은 영웅담이 아닙니다. 평범한 사람들의 공포와 용기,<br>그리고 되돌릴 수 없는 희생의 기록입니다.</span>`;
+  document.getElementById('resultStat').textContent='4,414';
+  document.getElementById('resultStatLabel').textContent='D-Day 당일 전사한 연합군 병사 수';
+}
+function showDeath(){
+  stopAllSounds();document.getElementById('resultOverlay').classList.add('active');
+  const scene=scenes[state.scene];
+  document.getElementById('resultTime').textContent=`1944년 6월 6일 — ${scene.time}`;
+  document.getElementById('resultTitle').textContent='당신은 쓰러졌습니다';
+  document.getElementById('resultText').innerHTML=`오마하 해변에서 당신의 이야기는 여기서 끝났습니다.<br><br>실제로 이 해변의 첫 30분간 사상률은 약 50%였습니다. 살아남는 것 자체가 기적이었습니다.<br><br><span style="color:var(--sand)">전쟁에서 개인의 운명은 이토록 순식간에 결정됩니다.</span>`;
+  document.getElementById('resultStat').textContent=state.choices.length;
+  document.getElementById('resultStatLabel').textContent='당신이 내린 선택의 수';
+}
+function restart(){state={scene:0,health:100,courage:60,choices:[],alive:true};document.getElementById('resultOverlay').classList.remove('active');stopAllSounds();currentSoundscape=null;renderScene(0);}
+function continueStory(){const scene=scenes[state.scene];if(scene.choices&&scene.choices.length===1)makeChoice(scene.choices[0]);}
+
+// ═══ START ═══
+async function startGame(){
+  if(!audioStarted){await initAudio();}
+  document.getElementById('intro-screen').classList.add('fade-out');
+  setTimeout(()=>{document.getElementById('intro-screen').style.display='none';document.getElementById('app').classList.add('active');animate();renderScene(0);},1000);
+}
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'||e.key===' '){if(document.getElementById('intro-screen').style.display!=='none'&&!document.getElementById('intro-screen').classList.contains('fade-out')){startGame();return;}if(!typewriterDone){skipTypewriter();return;}}
+  if(e.key==='m'||e.key==='M'){toggleSound();return;}
+  const idx=e.key.charCodeAt(0)-65;if(idx>=0&&idx<=3){const b=document.querySelectorAll('.choice-btn');if(b[idx])b[idx].click();}
+  const idxL=e.key.charCodeAt(0)-97;if(idxL>=0&&idxL<=3){const b=document.querySelectorAll('.choice-btn');if(b[idxL])b[idxL].click();}
+});
+</script>
+</body>
+</html>
